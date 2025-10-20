@@ -1,7 +1,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE_URL = 'http://127.0.0.1:8000/api';
+const API_BASE_URL = 'http://127.0.0.1:8000';
 
 export interface ParentProfile {
   id: number;
@@ -61,7 +61,7 @@ class ParentApiService {
   }
 
   async getProfile(): Promise<ParentProfile> {
-    const response = await fetch(`${API_BASE_URL}/parent/profile`, {
+    const response = await fetch(`${API_BASE_URL}/api/parent/profile`, {
       headers: await this.getAuthHeaders(),
     });
     if (!response.ok) throw new Error('Failed to fetch profile');
@@ -69,7 +69,7 @@ class ParentApiService {
   }
 
   async updateProfile(data: ParentProfileUpdate): Promise<ParentProfile> {
-    const response = await fetch(`${API_BASE_URL}/parent/profile`, {
+    const response = await fetch(`${API_BASE_URL}/api/parent/profile`, {
       method: 'PUT',
       headers: await this.getAuthHeaders(),
       body: JSON.stringify(data),
@@ -79,7 +79,7 @@ class ParentApiService {
   }
 
   async changePassword(data: PasswordChange): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/parent/change-password`, {
+    const response = await fetch(`${API_BASE_URL}/api/parent/change-password`, {
       method: 'POST',
       headers: await this.getAuthHeaders(),
       body: JSON.stringify(data),
@@ -88,7 +88,7 @@ class ParentApiService {
   }
 
   async getDashboard(): Promise<DashboardData> {
-    const response = await fetch(`${API_BASE_URL}/parent/dashboard`, {
+    const response = await fetch(`${API_BASE_URL}/api/parent/dashboard`, {
       headers: await this.getAuthHeaders(),
     });
     if (!response.ok) throw new Error('Failed to fetch dashboard');
@@ -96,7 +96,7 @@ class ParentApiService {
   }
 
   async getChildren(): Promise<Child[]> {
-    const response = await fetch(`${API_BASE_URL}/parent/children`, {
+    const response = await fetch(`${API_BASE_URL}/api/parent/children`, {
       headers: await this.getAuthHeaders(),
     });
     if (!response.ok) throw new Error('Failed to fetch children');
@@ -104,7 +104,7 @@ class ParentApiService {
   }
 
   async getAlerts(): Promise<Alert[]> {
-    const response = await fetch(`${API_BASE_URL}/parent/alerts`, {
+    const response = await fetch(`${API_BASE_URL}/api/parent/alerts`, {
       headers: await this.getAuthHeaders(),
     });
     if (!response.ok) throw new Error('Failed to fetch alerts');
@@ -112,7 +112,7 @@ class ParentApiService {
   }
 
   async acknowledgeAlert(alertId: number): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/parent/alerts/${alertId}/acknowledge`, {
+    const response = await fetch(`${API_BASE_URL}/api/parent/alerts/${alertId}/acknowledge`, {
       method: 'POST',
       headers: await this.getAuthHeaders(),
     });

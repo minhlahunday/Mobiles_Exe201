@@ -15,18 +15,17 @@ interface LoginResponse {
 }
 
 class AuthService {
-  private API_URL = 'http://127.0.0.1:8000/api';
+  private API_URL = 'http://127.0.0.1:8000';
 
   async login(email: string, password: string): Promise<LoginResponse | null> {
     try {
-      const response = await fetch(`${this.API_URL}/login`, {
+  const response = await fetch(`${this.API_URL}/api/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ email, password }),
       });
-
       if (!response.ok) {
         throw new Error('Login failed');
       }
@@ -55,7 +54,7 @@ class AuthService {
 
   async getUser(): Promise<User | null> {
     const userStr = await AsyncStorage.getItem('smart-child-user');
-    return userStr ? JSON.parse(userStr) : null;
+    return userStr && userStr !== 'undefined' ? JSON.parse(userStr) : null;
   }
 
   async isAuthenticated(): Promise<boolean> {

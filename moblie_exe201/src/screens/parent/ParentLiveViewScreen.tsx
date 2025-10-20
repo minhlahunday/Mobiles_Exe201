@@ -9,18 +9,41 @@ import {
   Dimensions,
   ActivityIndicator,
 } from 'react-native';
-import { CameraView, CameraType, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
+import { Platform } from 'react-native';
 
 const { width } = Dimensions.get('window');
 
 const ParentLiveViewScreen = () => {
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, setPermission] = useState<boolean | null>(null);
   const [running, setRunning] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'disconnected' | 'connecting' | 'connected'>('disconnected');
   const [detectionCount, setDetectionCount] = useState(0);
-  const cameraRef = useRef<CameraView>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+
+  // Request camera permission for web
+  const requestPermission = async () => {
+    try {
+      if (Platform.OS === 'web') {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        setPermission(true);
+        stream.getTracks().forEach(track => track.stop()); // Stop test stream
+      } else {
+        // Handle mobile permissions here if needed
+        setPermission(true);
+      }
+    } catch (error) {
+      console.error('Permission denied:', error);
+      setPermission(false);
+    }
+  };
+
+  useEffect(() => {
+    requestPermission();
+  }, []);
 
   useEffect(() => {
     if (!running) return;
@@ -72,44 +95,96 @@ const ParentLiveViewScreen = () => {
   }, [running]);
 
   const captureAndSendFrame = async (ws: WebSocket) => {
-    if (!cameraRef.current) return;
+    if (Platform.OS === 'web') {
+      if (!videoRef.current || !canvasRef.current) return;
+      
+      try {
+        const canvas = canvasRef.current;
+        const video = videoRef.current;
+        
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(video, 0, 0);
+          const imageData = canvas.toDataURL('image/jpeg', 0.6);
+          const base64 = imageData.split(',')[1];
+          
+          const payload = {
+            image: base64,
+            child_id: 1,
+            camera_id: 1,
+          };
 
-    try {
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.6,
-        base64: true,
-      });
-
-      if (photo.base64) {
-        const payload = {
-          image: photo.base64,
-          child_id: 1,
-          camera_id: 1,
-        };
-        ws.send(JSON.stringify(payload));
+          ws.send(JSON.stringify(payload));
+        }
+      } catch (error) {
+        console.error('Error capturing frame:', error);
       }
-    } catch (error) {
-      console.error('Error capturing frame:', error);
     }
+    // Mobile camera capture logic would go here if needed
   };
 
   const toggleCamera = async () => {
     if (running) {
+      // Stop camera
       if (wsRef.current) {
         wsRef.current.close();
+      }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        setCameraStream(null);
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
       }
       setRunning(false);
       setConnectionStatus('disconnected');
       setDetectionCount(0);
     } else {
-      if (!permission?.granted) {
-        const response = await requestPermission();
-        if (!response.granted) {
-          Alert.alert('Lỗi', 'Cần quyền truy cập camera để sử dụng tính năng này');
-          return;
-        }
+      // Start camera
+      if (!permission) {
+        await requestPermission();
+        return;
       }
-      setRunning(true);
+      
+      try {
+        if (Platform.OS === 'web') {
+          console.log('🎥 Starting camera...');
+          const stream = await navigator.mediaDevices.getUserMedia({ 
+            video: { 
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            } 
+          });
+          console.log('✅ Camera stream obtained:', stream);
+          setCameraStream(stream);
+          
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+            
+            // Add event listeners for debugging
+            videoRef.current.onloadedmetadata = () => {
+              console.log('✅ Video metadata loaded');
+              videoRef.current?.play().catch(e => console.error('Play error:', e));
+            };
+            
+            videoRef.current.oncanplay = () => {
+              console.log('✅ Video can play');
+            };
+            
+            videoRef.current.onerror = (e) => {
+              console.error('❌ Video error:', e);
+            };
+          }
+        }
+        setRunning(true);
+      } catch (error) {
+        console.error('❌ Error starting camera:', error);
+        Alert.alert('Lỗi', 'Không thể bật camera. Vui lòng kiểm tra quyền truy cập camera.');
+        setRunning(false);
+      }
     }
   };
 
@@ -143,10 +218,10 @@ const ParentLiveViewScreen = () => {
     );
   }
 
-  if (!permission.granted) {
+  if (permission !== true) {
     return (
       <View style={styles.centerContainer}>
-        <Ionicons name="camera-off" size={64} color="#ef4444" />
+        <Ionicons name="camera" size={64} color="#ef4444" />
         <Text style={styles.errorText}>Không có quyền truy cập camera</Text>
         <TouchableOpacity 
           style={[styles.controlButton, styles.startButton]}
@@ -189,14 +264,55 @@ const ParentLiveViewScreen = () => {
       {/* Camera View */}
       <View style={styles.cameraContainer}>
         {running ? (
-          <CameraView
-            ref={cameraRef}
-            style={styles.camera}
-            facing="back"
-          />
+          Platform.OS === 'web' ? (
+            <>
+              <video
+                ref={videoRef}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  borderRadius: 16,
+                  backgroundColor: '#000',
+                  minHeight: 300,
+                }}
+                autoPlay
+                playsInline
+                muted
+                controls={false}
+              />
+              <canvas
+                ref={canvasRef}
+                style={{ display: 'none' }}
+              />
+              {/* Debug overlay */}
+              {!cameraStream && (
+                <View style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  backgroundColor: 'rgba(0,0,0,0.7)',
+                  borderRadius: 16,
+                }}>
+                  <ActivityIndicator size="large" color="#fff" />
+                  <Text style={{ color: '#fff', marginTop: 10 }}>Đang tải camera...</Text>
+                </View>
+              )}
+            </>
+          ) : (
+            <View style={styles.camera}>
+              <Text style={{ color: 'white', textAlign: 'center' }}>
+                Camera chỉ hỗ trợ trên mobile
+              </Text>
+            </View>
+          )
         ) : (
           <View style={styles.cameraPlaceholder}>
-            <Ionicons name="videocam-off" size={64} color="#6b7280" />
+            <Ionicons name="videocam" size={64} color="#6b7280" />
             <Text style={styles.placeholderText}>Camera chưa được bật</Text>
             <Text style={styles.placeholderSubtext}>
               Nhấn "Bắt đầu" để bật camera và AI detection
